@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Scan source with QScanner
-        uses: ./
+        uses: yashrbankar/random-test@main
         with:
           access-token: ${{ secrets.QUALYS_ACCESS_TOKEN }}
           pod: ${{ vars.QUALYS_POD }}
