@@ -33,7 +33,7 @@ jobs:
         uses: yashrbankar/random-test@main
         with:
           access-token: ${{ secrets.QUALYS_ACCESS_TOKEN }}
-          pod: ${{ vars.QUALYS_POD }}
+          pod: ${{ vars.QUALYS_POD || secrets.QUALYS_POD }}
           qscanner-version: ${{ inputs.qscanner-version }}
           scan-command: code
           target: .
@@ -66,7 +66,7 @@ jobs:
         uses: yashrbankar/random-test@main
         with:
           access-token: ${{ secrets.QUALYS_ACCESS_TOKEN }}
-          pod: ${{ vars.QUALYS_POD }}
+          pod: ${{ vars.QUALYS_POD || secrets.QUALYS_POD }}
           qscanner-version: ${{ inputs.qscanner-version }}
           scan-command: image
           target: stock-agent:${{ github.sha }}
