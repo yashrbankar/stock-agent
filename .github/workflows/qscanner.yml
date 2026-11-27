@@ -13,6 +13,10 @@ on:
           - scan-only
           - get-report
           - evaluate-policy
+      qscanner-version:
+        description: 'QScanner version (code scan needs >= v5.1.0)'
+        required: true
+        default: v5.2.0
 
 permissions:
   contents: read
@@ -25,13 +29,50 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Scan source with QScanner
+        id: qscanner
         uses: yashrbankar/random-test@main
         with:
           access-token: ${{ secrets.QUALYS_ACCESS_TOKEN }}
           pod: ${{ vars.QUALYS_POD }}
-          qscanner-version: v4.6.0
+          qscanner-version: ${{ inputs.qscanner-version }}
           scan-command: code
           target: .
           mode: ${{ inputs.mode }}
           policy-tags: ${{ inputs.mode == 'evaluate-policy' && 'dev,all' || '' }}
-          sarif-category: qscanner-test-${{ inputs.mode }}
+          sarif-category: qscanner-code-${{ inputs.mode }}
+          upload-artifact: 'true'
+          artifact-name: qscanner-code-${{ inputs.mode }}
+
+      - name: Show outputs
+        if: always()
+        env:
+          EXIT_CODE: ${{ steps.qscanner.outputs.exit-code }}
+          POLICY_RESULT: ${{ steps.qscanner.outputs.policy-result }}
+          SARIF_FILE: ${{ steps.qscanner.outputs.sarif-file }}
+        run: |
+          echo "exit-code=$EXIT_CODE"
+          echo "policy-result=$POLICY_RESULT"
+          echo "sarif-file=$SARIF_FILE"
+
+  image-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t stock-agent:${{ github.sha }} .
+
+      - name: Scan image with QScanner
+        uses: yashrbankar/random-test@main
+        with:
+          access-token: ${{ secrets.QUALYS_ACCESS_TOKEN }}
+          pod: ${{ vars.QUALYS_POD }}
+          qscanner-version: ${{ inputs.qscanner-version }}
+          scan-command: image
+          target: stock-agent:${{ github.sha }}
+          mode: ${{ inputs.mode }}
+          scan-types: pkg,secret
+          policy-tags: ${{ inputs.mode == 'evaluate-policy' && 'dev,all' || '' }}
+          sarif-category: qscanner-image-${{ inputs.mode }}
+          upload-artifact: 'true'
+          artifact-name: qscanner-image-${{ inputs.mode }}
