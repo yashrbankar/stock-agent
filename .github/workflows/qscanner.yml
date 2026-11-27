@@ -1,27 +1,37 @@
-name: QScanner
+name: Test QScanner
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'QScanner mode'
+        required: true
+        type: choice
+        default: get-report
+        options:
+          - inventory-only
+          - scan-only
+          - get-report
+          - evaluate-policy
+
+permissions:
+  contents: read
+  security-events: write
 
 jobs:
   code-scan:
-    name: QScanner code scan
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write
-      actions: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Scan with QScanner
-        uses: yashrbankar/random-test@main
+      - name: Scan source with QScanner
+        uses: ./
         with:
           access-token: ${{ secrets.QUALYS_ACCESS_TOKEN }}
-          pod: US1
-          qscanner-version: v5.2.0
+          pod: ${{ vars.QUALYS_POD }}
+          qscanner-version: v4.6.0
           scan-command: code
           target: .
-          upload-artifact: 'true'
-          fail-on-policy-deny: 'false'
+          mode: ${{ inputs.mode }}
+          policy-tags: ${{ inputs.mode == 'evaluate-policy' && 'dev,all' || '' }}
+          sarif-category: qscanner-test-${{ inputs.mode }}
