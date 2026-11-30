@@ -14,30 +14,34 @@ on:
           - get-report
           - evaluate-policy
       qscanner-version:
-        description: 'QScanner version (code scan needs >= v5.1.0)'
+        description: 'QScanner version (v5.1.0+ for code scans), or latest'
         required: true
-        default: v5.2.0
+        default: latest
 
-permissions:
-  contents: read
-  security-events: write
+permissions: {}
 
 jobs:
   code-scan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Scan source with QScanner
         id: qscanner
         uses: yashrbankar/random-test@main
         with:
+          client-id: ${{ secrets.QUALYS_CLIENT_ID }}
+          client-secret: ${{ secrets.QUALYS_CLIENT_SECRET }}
           access-token: ${{ secrets.QUALYS_ACCESS_TOKEN }}
           pod: ${{ vars.QUALYS_POD || secrets.QUALYS_POD }}
           qscanner-version: ${{ inputs.qscanner-version }}
-          scan-command: code
-          target: .
           mode: ${{ inputs.mode }}
+          scan-types: sca,secret
           policy-tags: ${{ inputs.mode == 'evaluate-policy' && 'dev,all' || '' }}
           sarif-category: qscanner-code-${{ inputs.mode }}
           upload-artifact: 'true'
@@ -46,33 +50,44 @@ jobs:
       - name: Show outputs
         if: always()
         env:
-          EXIT_CODE: ${{ steps.qscanner.outputs.exit-code }}
-          POLICY_RESULT: ${{ steps.qscanner.outputs.policy-result }}
-          SARIF_FILE: ${{ steps.qscanner.outputs.sarif-file }}
-        run: |
-          echo "exit-code=$EXIT_CODE"
-          echo "policy-result=$POLICY_RESULT"
-          echo "sarif-file=$SARIF_FILE"
+          OUTPUTS: ${{ toJSON(steps.qscanner.outputs) }}
+        run: echo "$OUTPUTS"
 
   image-scan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Build image
-        run: docker build -t stock-agent:${{ github.sha }} .
+        env:
+          IMAGE: stock-agent:${{ github.sha }}
+        run: docker build -t "$IMAGE" .
 
       - name: Scan image with QScanner
+        id: qscanner
         uses: yashrbankar/random-test@main
         with:
+          client-id: ${{ secrets.QUALYS_CLIENT_ID }}
+          client-secret: ${{ secrets.QUALYS_CLIENT_SECRET }}
           access-token: ${{ secrets.QUALYS_ACCESS_TOKEN }}
           pod: ${{ vars.QUALYS_POD || secrets.QUALYS_POD }}
           qscanner-version: ${{ inputs.qscanner-version }}
-          scan-command: image
+          command: image
           target: stock-agent:${{ github.sha }}
-          mode: ${{ inputs.mode }}
           scan-types: pkg,secret
+          mode: ${{ inputs.mode }}
           policy-tags: ${{ inputs.mode == 'evaluate-policy' && 'dev,all' || '' }}
           sarif-category: qscanner-image-${{ inputs.mode }}
           upload-artifact: 'true'
           artifact-name: qscanner-image-${{ inputs.mode }}
+
+      - name: Show outputs
+        if: always()
+        env:
+          OUTPUTS: ${{ toJSON(steps.qscanner.outputs) }}
+        run: echo "$OUTPUTS"
