@@ -23,6 +23,10 @@ permissions: {}
 jobs:
   code-scan:
     runs-on: ubuntu-latest
+    env:
+      QUALYS_CLIENT_ID: ${{ secrets.QUALYS_CLIENT_ID }}
+      QUALYS_CLIENT_SECRET: ${{ secrets.QUALYS_CLIENT_SECRET }}
+      QUALYS_ACCESS_TOKEN: ${{ secrets.QUALYS_ACCESS_TOKEN }}
     permissions:
       contents: read
       security-events: write
@@ -35,20 +39,20 @@ jobs:
         id: qscanner
         uses: yashrbankar/random-test@main
         with:
-          client-id: ${{ secrets.QUALYS_CLIENT_ID }}
-          client-secret: ${{ secrets.QUALYS_CLIENT_SECRET }}
-          access-token: ${{ secrets.QUALYS_ACCESS_TOKEN }}
-          pod: ${{ vars.QUALYS_POD || secrets.QUALYS_POD }}
+          args: >-
+            code --mode ${{ inputs.mode }}
+            --scan-types sca,secret
+            --pod ${{ vars.QUALYS_POD || secrets.QUALYS_POD }}
+            ${{ inputs.mode == 'evaluate-policy' && '--policy-tags dev,all' || '' }}
+            ${{ contains(fromJSON('["get-report","evaluate-policy"]'), inputs.mode) && '--report-format table,json,sarif' || '' }}
+            --output-dir qscanner-output
+            .
           qscanner-version: ${{ inputs.qscanner-version }}
-          mode: ${{ inputs.mode }}
-          scan-types: sca,secret
-          policy-tags: ${{ inputs.mode == 'evaluate-policy' && 'dev,all' || '' }}
-          sarif-category: qscanner-code-${{ inputs.mode }}
-          upload-artifact: 'true'
-          artifact-name: qscanner-code-${{ inputs.mode }}
 
-      - name: Show outputs
+      - name: Upload QScanner output as artifact
         if: always()
-        env:
-          OUTPUTS: ${{ toJSON(steps.qscanner.outputs) }}
-        run: echo "$OUTPUTS"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qscanner-code-${{ inputs.mode }}
+          path: qscanner-output
+          if-no-files-found: warn
